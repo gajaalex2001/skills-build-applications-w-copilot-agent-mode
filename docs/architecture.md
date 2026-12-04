@@ -28,22 +28,28 @@ OctoFit Tracker is a three-tier application for a school fitness program. The st
 
 ## Implementation decisions
 
-Record your plan here before editing code.
-
-- Presentation tier decision:
-- Logic tier decision:
-- Data tier decision:
-- Activity tracking approach:
-- Team management approach:
-- Leaderboard approach:
-- Workout suggestions approach:
+- Presentation tier decision: Keep each route in a small React component under `src/components`, use React Router for navigation, and use the shared `getJson` client for all API requests. Components should expose a loading `role="status"`, meaningful empty text, and an API error `role="alert"` without duplicating request or presentation logic.
+- Logic tier decision: Keep Express route handlers thin and place validation and capability behavior in `octofitService.ts`. Return deliberate 4xx responses for malformed or unknown input, use `201` for successful creates, and preserve the existing `{ activities, teams, leaderboard, suggestions }` response shapes.
+- Data tier decision: Define required Mongoose fields and ObjectId references in the existing models, default teams to an empty `members` array, and preserve seeded records across repeated seed runs. Seed only the representative demo users, teams, activities, and workouts needed by the four capabilities.
+- Activity tracking approach: Validate `userId` and `teamId` as ObjectIds, verify that both referenced records exist, and ensure they belong to the submitted activity relationship. Store `user`, `team`, `type`, `minutes`, computed `points`, and `occurredAt`; use one point per minute for the deterministic starter implementation. Return 400 for missing or malformed input and 404 or another deliberate 4xx for missing references.
+- Team management approach: Require `name` and `mascot` at the Mongoose and API boundaries, default `members` to `[]`, and accept existing user ObjectIds in `members`. Reject a team without a name with 400 and return the saved team plus its member references.
+- Leaderboard approach: Aggregate `Activity.points` by team, join teams for names, sort by `totalPoints` descending, and assign a 1-based rank in the returned order. Use stable team-name ordering as a deterministic tie-breaker if needed.
+- Workout suggestions approach: Decode the URL email parameter, find the matching user, and match a seeded workout by that user's `fitnessGoal` or recent activity type. Add a concise reason that identifies the goal or activity pattern; return a deliberate 404 when no user matches.
 
 ## Test plan
 
-Record the commands you run and what each failure means.
-
 - Data-tier command: `npm run test:data --prefix octofit-tracker/backend`
+  - Verifies Mongoose required fields and idempotent representative seeding.
+  - A failure in the first four cases identifies missing model validation; a failure in the seed case identifies broken upsert or relationship behavior.
 - API command: `npm run test:api --prefix octofit-tracker/backend`
+  - Verifies create/list behavior, 4xx input handling, leaderboard aggregation, and personalized workout suggestions.
+  - A `501`, missing response, or cast error identifies incomplete validation or service behavior. A `400`/`404` contract failure identifies incorrect error handling.
 - Frontend command: `npm test --prefix octofit-tracker/frontend`
+  - Verifies route rendering, API fetching, loading and empty states, and accessible API failure alerts.
+  - Failures indicate a missing route/component API mapping or a UI state that is not test-visible.
 - Backend build command: `npm run build --prefix octofit-tracker/backend`
+  - Confirms that the model, route, service, and seed implementation is valid TypeScript after contract tests pass.
 - Frontend build command: `npm run build --prefix octofit-tracker/frontend`
+  - Confirms that the React routes, components, shared API client, and environment configuration compile for production.
+
+Run tests in tier order: data, API, frontend, then backend build and frontend build. Stop and fix the earliest failing tier before advancing.
